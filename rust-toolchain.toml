@@ -1,0 +1,6 @@
+# Single source of truth for the Rust version (dev, Pi validation and Docker builds read this).
+# Bump deliberately, in its own commit.
+[toolchain]
+channel = "1.100.0"
+profile = "minimal"
+components = ["clippy", "rustfmt"]

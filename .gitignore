@@ -1,0 +1,28 @@
+# Rust
+/target
+
+# Frontend
+node_modules/
+.pnpm-store/
+/web/dist/
+/web/coverage/
+*.tsbuildinfo
+
+# Local/dev state and secrets: never commit
+/.dev/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p8
+AuthKey_*.p8
+secrets/
+apple_auth.env
+credentials.json
+*.jwt
+*.token
+
+# Tool-local
+.DS_Store
+*.log

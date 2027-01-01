@@ -1,0 +1,17 @@
+.git
+.dev
+target
+web/node_modules
+web/dist
+.env
+.env.*
+docs
+secrets
+*.p8
+AuthKey_*.p8
+*.pem
+*.key
+apple_auth.env
+credentials.json
+.githooks
+tests/e2e/node_modules
