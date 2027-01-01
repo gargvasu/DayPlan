@@ -817,7 +817,7 @@ dependencies = [
 [[package]]
 name = "foundry-auth"
 version = "0.1.0"
-source = "git+https://github.com/gargvasu/FoundryKit.git?rev=846dc021336ddbc51e8c8d92eacef9954e8f9ea6#846dc021336ddbc51e8c8d92eacef9954e8f9ea6"
+source = "git+https://github.com/gargvasu/FoundryKit.git?rev=b92483b6a27c8d687b9872fe982ecc4af5cf39f7#b92483b6a27c8d687b9872fe982ecc4af5cf39f7"
 dependencies = [
  "base64 0.23.1",
  "getrandom 0.4.4",
@@ -840,7 +840,7 @@ dependencies = [
 [[package]]
 name = "foundry-client"
 version = "0.1.0"
-source = "git+https://github.com/gargvasu/FoundryKit.git?rev=846dc021336ddbc51e8c8d92eacef9954e8f9ea6#846dc021336ddbc51e8c8d92eacef9954e8f9ea6"
+source = "git+https://github.com/gargvasu/FoundryKit.git?rev=b92483b6a27c8d687b9872fe982ecc4af5cf39f7#b92483b6a27c8d687b9872fe982ecc4af5cf39f7"
 dependencies = [
  "base64 0.23.1",
  "getrandom 0.4.4",
@@ -855,7 +855,7 @@ dependencies = [
 [[package]]
 name = "foundry-server"
 version = "0.1.0"
-source = "git+https://github.com/gargvasu/FoundryKit.git?rev=846dc021336ddbc51e8c8d92eacef9954e8f9ea6#846dc021336ddbc51e8c8d92eacef9954e8f9ea6"
+source = "git+https://github.com/gargvasu/FoundryKit.git?rev=b92483b6a27c8d687b9872fe982ecc4af5cf39f7#b92483b6a27c8d687b9872fe982ecc4af5cf39f7"
 dependencies = [
  "axum",
  "foundry-auth",
