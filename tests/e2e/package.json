@@ -1,0 +1,8 @@
+{
+  "name": "dayplan-e2e",
+  "private": true,
+  "type": "module",
+  "description": "Real-browser end-to-end test for DayPlan (not part of the product runtime)",
+  "scripts": { "test": "node e2e.mjs" },
+  "dependencies": { "playwright-core": "^1.66.1" }
+}
