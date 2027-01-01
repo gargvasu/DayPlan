@@ -302,7 +302,6 @@ async fn api_scopes_auth_openapi_and_emergency_reset_preserve_tasks() {
     assert_eq!(
         http.post(format!("{origin_str}/api/v1/tasks"))
             .header(header::AUTHORIZATION, format!("Bearer {}", read_key.token))
-            .header(header::ORIGIN, &origin_str)
             .header(header::CONTENT_TYPE, "application/json")
             .body(json!({ "id": "denied-1", "title": "Nope", "date": "2027-01-10" }).to_string())
             .send()
@@ -326,7 +325,6 @@ async fn api_scopes_auth_openapi_and_emergency_reset_preserve_tasks() {
     assert_eq!(
         http.post(format!("{origin_str}/api/v1/tasks"))
             .header(header::AUTHORIZATION, format!("Bearer {}", write_key.token))
-            .header(header::ORIGIN, &origin_str)
             .header(header::CONTENT_TYPE, "application/json")
             .body(
                 json!({ "id": "ok-1", "title": "Kept after reset", "date": "2027-01-10" })

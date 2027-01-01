@@ -26,3 +26,6 @@ credentials.json
 # Tool-local
 .DS_Store
 *.log
+
+# Local dev Cargo overrides (never commit)
+.cargo/config.toml

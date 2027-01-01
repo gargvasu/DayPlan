@@ -1,0 +1,22 @@
+{
+  "description": "A lightweight, self-hosted single-owner daily planner rebuilt natively on FoundryKit with Rust, React, authoritative SQLite persistence, passkey-first authentication, scoped CLI access, and age-encrypted Git backups.",
+  "projectType": "Self-Hosted Productivity & Personal App Platform",
+  "stack": [
+    "Rust",
+    "Axum",
+    "Tokio",
+    "SQLite",
+    "React",
+    "TypeScript",
+    "Tailwind CSS",
+    "WebAuthn",
+    "PWA",
+    "Docker"
+  ],
+  "highlights": [
+    "Built natively on FoundryKit reusable crates (foundry-auth, foundry-server, foundry-client) with pinned Git dependencies and zero duplicated auth/security infrastructure",
+    "Authoritative local SQLite persistence with checksummed migrations, BEGIN IMMEDIATE transactional mutations, read-time overdue-task rollover, and atomic audit logging",
+    "Passkey-first WebAuthn authentication with labeled passkeys, Sign in with Apple (passkey-reauth-gated single-owner linking), scoped API keys, headless RFC 8628 CLI login, and host-only emergency recovery",
+    "Mobile-first progressive web app with Safari 15.8+ fallbacks, age-encrypted Git backups with post-restore credential revocation, and distroless non-root ARM64/AMD64 Docker packaging (~16.7 MiB)"
+  ]
+}
