@@ -12,14 +12,14 @@ license = "PolyForm-Noncommercial-1.0.0"
 [workspace.dependencies]
 dayplan-core = { path = "crates/dayplan-core" }
 # Pinned FoundryKit revision (explicit SHA until v0.1 release tag is published).
-foundry-auth = { git = "https://github.com/gargvasu/FoundryKit.git", rev = "d9bbd63f45a1abc0aa14bbbaa3fff0fe72530f0b" }
-foundry-client = { git = "https://github.com/gargvasu/FoundryKit.git", rev = "d9bbd63f45a1abc0aa14bbbaa3fff0fe72530f0b" }
-foundry-server = { git = "https://github.com/gargvasu/FoundryKit.git", rev = "d9bbd63f45a1abc0aa14bbbaa3fff0fe72530f0b" }
+foundry-auth = { git = "https://github.com/gargvasu/FoundryKit.git", rev = "846dc021336ddbc51e8c8d92eacef9954e8f9ea6" }
+foundry-client = { git = "https://github.com/gargvasu/FoundryKit.git", rev = "846dc021336ddbc51e8c8d92eacef9954e8f9ea6" }
+foundry-server = { git = "https://github.com/gargvasu/FoundryKit.git", rev = "846dc021336ddbc51e8c8d92eacef9954e8f9ea6" }
 
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json", "query"] }
 jiff = { version = "1", default-features = false, features = ["std", "serde", "tzdb-bundle-always"] }
 reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
-rusqlite = { version = "0.39", default-features = false, features = ["bundled", "backup"] }
+rusqlite = { version = "0.44", default-features = false, features = ["bundled", "backup"] }
 rust-embed = "8"
 serde = { version = "1", default-features = false, features = ["std", "derive"] }
 serde_json = "1"
