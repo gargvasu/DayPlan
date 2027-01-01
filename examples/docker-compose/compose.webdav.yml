@@ -1,0 +1,52 @@
+# Generic DayPlan Docker Compose template — WebDAV / Nextcloud BYOS storage.
+# Copy outside Git (for example, /opt/dayplan/compose.yml) before customizing.
+# Ensure host directories exist and match DAYPLAN_UID:DAYPLAN_GID (mode 0700):
+#   sudo install -d -m 0700 -o 1000 -g 1000 /var/lib/dayplan/auth /etc/dayplan/secrets
+# Place the WebDAV app password in /etc/dayplan/secrets/webdav_password (mode 0600).
+# Keep DAYPLAN_AUTH_DIR on a local host volume — never inside WebDAV/Nextcloud.
+
+services:
+  dayplan:
+    image: ${DAYPLAN_IMAGE:-dayplan:local}
+    container_name: dayplan
+    restart: unless-stopped
+    # Image defaults to distroless nonroot (65532:65532); override to match host bind-mount ownership.
+    user: "${DAYPLAN_UID:-1000}:${DAYPLAN_GID:-1000}"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - "no-new-privileges:true"
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      DAYPLAN_BIND: "0.0.0.0:8080"
+      DAYPLAN_STORAGE: "webdav"
+      DAYPLAN_AUTH_DIR: "/data/auth"
+      DAYPLAN_WEBDAV_URL: "${DAYPLAN_WEBDAV_URL:-https://storage.example.com/remote.php/dav/files/dayplan-svc/DayPlan/}"
+      DAYPLAN_WEBDAV_USER: "${DAYPLAN_WEBDAV_USER:-dayplan-svc}"
+      DAYPLAN_WEBDAV_PASSWORD_FILE: "/run/secrets/webdav_password"
+      DAYPLAN_PERSISTENCE: "immutable_revisions"
+      DAYPLAN_CONSISTENCY_MODE: "strict_remote"
+      # Set verification flags to true ONLY after running contract checks against your WebDAV server
+      # in an isolated test namespace.
+      DAYPLAN_WEBDAV_CONDITIONAL_CREATE_VERIFIED: "${DAYPLAN_WEBDAV_CONDITIONAL_CREATE_VERIFIED:-false}"
+      DAYPLAN_WEBDAV_CONDITIONAL_VERIFIED: "${DAYPLAN_WEBDAV_CONDITIONAL_VERIFIED:-false}"
+      DAYPLAN_WEBDAV_ETAG_UNIQUE: "${DAYPLAN_WEBDAV_ETAG_UNIQUE:-unverified}"
+      DAYPLAN_WEBDAV_MUTABLE_CAS: "${DAYPLAN_WEBDAV_MUTABLE_CAS:-unverified}"
+      DAYPLAN_STORAGE_REQUIRE_VERIFIED_CONDITIONAL: "${DAYPLAN_STORAGE_REQUIRE_VERIFIED_CONDITIONAL:-false}"
+      DAYPLAN_TIMEZONE: "${DAYPLAN_TIMEZONE:-UTC}"
+      DAYPLAN_RP_ID: "${DAYPLAN_RP_ID:-dayplan.example.com}"
+      DAYPLAN_ORIGIN: "${DAYPLAN_ORIGIN:-https://dayplan.example.com}"
+      DAYPLAN_LOG: "${DAYPLAN_LOG:-info}"
+      # Uncomment to enable optional Sign in with Apple (requires /etc/dayplan/secrets/apple_auth.env):
+      # DAYPLAN_APPLE_CONFIG_FILE: "/run/secrets/apple_auth.env"
+    volumes:
+      - /var/lib/dayplan/auth:/data/auth
+      - /etc/dayplan/secrets:/run/secrets:ro
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/dayplan-server", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s

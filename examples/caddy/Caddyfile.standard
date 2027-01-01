@@ -1,0 +1,17 @@
+# Standard HTTPS reverse proxy for DayPlan (automatic HTTP-01 / TLS-ALPN-01 ACME).
+# Replace dayplan.example.com with your real domain before use.
+# DayPlan itself binds to loopback 127.0.0.1:8080 and emits CSP, X-Frame-Options,
+# X-Content-Type-Options, Referrer-Policy, and Cache-Control headers.
+
+dayplan.example.com {
+    # Optional: enable HSTS after verifying HTTPS works reliably on all clients.
+    header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+
+    reverse_proxy 127.0.0.1:8080 {
+        # Preserve the public Host/Origin so WebAuthn and Origin checks succeed.
+        header_up Host {host}
+        header_up X-Forwarded-Proto {scheme}
+    }
+
+    encode zstd gzip
+}

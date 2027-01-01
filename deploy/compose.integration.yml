@@ -1,0 +1,32 @@
+# Local/integration Compose file (Mac or the Pi integration checkout): local-filesystem storage,
+# NO Nextcloud credentials, loopback-only port. Not production: production Compose is a separate, later step.
+#
+#   make docker-build IMAGE=dayplan-it/app:local
+#   docker compose -f deploy/compose.integration.yml up
+#   open http://localhost:18480   (the one-time setup code is printed in the container log)
+name: dayplan-it
+
+services:
+  app:
+    image: dayplan-it/app:local
+    container_name: dayplan-it-app
+    restart: "no"
+    ports:
+      - "127.0.0.1:${DAYPLAN_IT_PORT:-18480}:8080"
+    environment:
+      DAYPLAN_BIND: 0.0.0.0:8080
+      DAYPLAN_STORAGE: local
+      DAYPLAN_LOCAL_DIR: /data/storage
+      DAYPLAN_AUTH_DIR: /data/auth
+      DAYPLAN_RP_ID: localhost
+      DAYPLAN_ORIGIN: http://localhost:${DAYPLAN_IT_PORT:-18480}
+    volumes:
+      - dayplan-it-data:/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    cpus: 1
+
+volumes:
+  dayplan-it-data:

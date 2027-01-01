@@ -1,0 +1,21 @@
+# HTTPS reverse proxy for DayPlan using Cloudflare DNS-01 TLS challenge.
+# Useful for private/LAN/VPN-only hosts that should not expose ports 80/443 publicly.
+# Requires a Caddy build with the github.com/caddy-dns/cloudflare module and
+# CLOUDFLARE_API_TOKEN passed via your Caddy runtime environment (never committed).
+
+dayplan.example.com {
+    tls {
+        dns cloudflare {env.CLOUDFLARE_API_TOKEN}
+    }
+
+    # Optional: enable HSTS after verifying HTTPS works reliably on all clients.
+    header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+
+    reverse_proxy 127.0.0.1:8080 {
+        # Preserve the public Host/Origin so WebAuthn and Origin checks succeed.
+        header_up Host {host}
+        header_up X-Forwarded-Proto {scheme}
+    }
+
+    encode zstd gzip
+}

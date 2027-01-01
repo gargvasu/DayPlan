@@ -1,0 +1,42 @@
+# Generic DayPlan Docker Compose template — local filesystem storage.
+# Copy outside Git (for example, /opt/dayplan/compose.yml) before customizing.
+# Ensure host directories exist and match DAYPLAN_UID:DAYPLAN_GID (mode 0700):
+#   sudo install -d -m 0700 -o 1000 -g 1000 /var/lib/dayplan/storage /var/lib/dayplan/auth /etc/dayplan/secrets
+
+services:
+  dayplan:
+    image: ${DAYPLAN_IMAGE:-dayplan:local}
+    container_name: dayplan
+    restart: unless-stopped
+    # Image defaults to distroless nonroot (65532:65532); override to match host bind-mount ownership.
+    user: "${DAYPLAN_UID:-1000}:${DAYPLAN_GID:-1000}"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - "no-new-privileges:true"
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      DAYPLAN_BIND: "0.0.0.0:8080"
+      DAYPLAN_STORAGE: "local"
+      DAYPLAN_LOCAL_DIR: "/data/storage"
+      DAYPLAN_AUTH_DIR: "/data/auth"
+      DAYPLAN_PERSISTENCE: "mutable"
+      DAYPLAN_CONSISTENCY_MODE: "strict_remote"
+      DAYPLAN_TIMEZONE: "${DAYPLAN_TIMEZONE:-UTC}"
+      DAYPLAN_RP_ID: "${DAYPLAN_RP_ID:-dayplan.example.com}"
+      DAYPLAN_ORIGIN: "${DAYPLAN_ORIGIN:-https://dayplan.example.com}"
+      DAYPLAN_LOG: "${DAYPLAN_LOG:-info}"
+      # Uncomment to enable optional Sign in with Apple (requires /etc/dayplan/secrets/apple_auth.env):
+      # DAYPLAN_APPLE_CONFIG_FILE: "/run/secrets/apple_auth.env"
+    volumes:
+      - /var/lib/dayplan/storage:/data/storage
+      - /var/lib/dayplan/auth:/data/auth
+      - /etc/dayplan/secrets:/run/secrets:ro
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/dayplan-server", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
