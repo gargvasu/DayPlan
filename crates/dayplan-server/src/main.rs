@@ -100,9 +100,12 @@ async fn main() -> ExitCode {
         }
     };
     tracing::info!(app = %config.app_name, addr = %config.bind, "dayplan listening");
-    let res = axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal())
-        .await;
+    let res = axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown_signal())
+    .await;
     db.shutdown();
     if let Err(err) = res {
         tracing::error!(error = %err, "server error");

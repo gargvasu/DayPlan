@@ -42,6 +42,7 @@ pub fn compatibility_config() -> CompatibilityConfig {
             "settings.read".to_owned(),
             "settings.write".to_owned(),
             "auth.pkce".to_owned(),
+            "auth.pkce_browser".to_owned(),
             "auth.device_flow".to_owned(),
             "credentials.whoami".to_owned(),
             "credentials.rename".to_owned(),

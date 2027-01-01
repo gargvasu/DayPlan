@@ -200,7 +200,7 @@ fn populated_v1_migration_and_online_backup_restore_preserve_everything() {
         assert_eq!(counts.4, 1);
         assert_eq!(counts.5, "Asia/Kolkata");
         assert_eq!(counts.6, "Survive migration");
-        assert_eq!(counts.7, 3);
+        assert_eq!(counts.7, 4);
         Ok(())
     })
     .unwrap();
@@ -573,12 +573,72 @@ async fn scope_matrix_compat_typed_openapi_and_client_metadata_lifecycle() {
     )
     .unwrap();
     let code = pkce_start["code"].as_str().unwrap();
+    // Negative: PKCE approve without fresh_auth_proof must return 403 reauth_required.
     assert_eq!(
         http.post(format!("{base}/api/v1/auth/pkce/approve"))
             .header(header::ORIGIN, &base)
             .header(header::COOKIE, &cookie)
             .header(header::CONTENT_TYPE, "application/json")
             .body(json!({ "code": code }).to_string())
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        403
+    );
+    // Obtain real request-bound WebAuthn fresh_auth_proof.
+    let rs: Value = serde_json::from_str(
+        &http
+            .post(format!("{base}/api/v1/auth/reauth/start"))
+            .header(header::ORIGIN, &base)
+            .header(header::COOKIE, &cookie)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body("{}")
+            .send()
+            .await
+            .unwrap()
+            .text()
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    let opts = serde_json::from_value(rs["options"].clone()).unwrap();
+    let assertion = soft
+        .do_authentication(reqwest::Url::parse(&base).unwrap(), opts)
+        .unwrap();
+    let rf: Value = serde_json::from_str(
+        &http
+            .post(format!("{base}/api/v1/auth/reauth/finish"))
+            .header(header::ORIGIN, &base)
+            .header(header::COOKIE, &cookie)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(
+                json!({
+                    "token": rs["token"],
+                    "credential": assertion,
+                    "binding": {
+                        "request_kind": "pkce",
+                        "request_id": code,
+                        "granted_scopes": ["tasks:read"]
+                    }
+                })
+                .to_string(),
+            )
+            .send()
+            .await
+            .unwrap()
+            .text()
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    let pkce_proof = rf["fresh_auth_proof"].as_str().unwrap();
+    assert_eq!(
+        http.post(format!("{base}/api/v1/auth/pkce/approve"))
+            .header(header::ORIGIN, &base)
+            .header(header::COOKIE, &cookie)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(json!({ "code": code, "fresh_auth_proof": pkce_proof }).to_string())
             .send()
             .await
             .unwrap()

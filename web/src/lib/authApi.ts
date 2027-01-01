@@ -75,6 +75,11 @@ export interface ClientMetadata {
   arch?: string | null
   client_type?: ClientType | null
   auth_method?: string | null
+  idle_timeout_secs?: number | null
+  initial_source_ip?: string | null
+  latest_source_ip?: string | null
+  source_ip_updated_at_ms?: number | null
+  privacy_mode?: string | null
 }
 
 export interface CliSummary {
@@ -95,6 +100,11 @@ export interface CliSummary {
   arch?: string | null
   client_type?: ClientType | null
   auth_method?: string | null
+  idle_timeout_secs?: number | null
+  initial_source_ip?: string | null
+  latest_source_ip?: string | null
+  source_ip_updated_at_ms?: number | null
+  privacy_mode?: string | null
 }
 
 export interface WhoamiResponse {
@@ -146,13 +156,23 @@ export const authApi = {
     ),
   apiKeys: (signal?: AbortSignal) =>
     request<ApiKeySummary[]>('GET', '/auth/api-keys', undefined, signal),
-  createApiKey: (label: string, scopes: string[]) =>
-    request<IssuedApiKey>('POST', '/auth/api-keys', { label, scopes }),
-  rotateApiKey: (id: string) =>
+  createApiKey: (
+    label: string,
+    scopes: string[],
+    freshAuthProof?: string,
+    expiresAtMs?: number,
+  ) =>
+    request<IssuedApiKey>('POST', '/auth/api-keys', {
+      label,
+      scopes,
+      ...(freshAuthProof ? { fresh_auth_proof: freshAuthProof } : {}),
+      ...(expiresAtMs !== undefined ? { expires_at_ms: expiresAtMs } : {}),
+    }),
+  rotateApiKey: (id: string, freshAuthProof?: string) =>
     request<IssuedApiKey>(
       'POST',
       `/auth/api-keys/${encodeURIComponent(id)}/rotate`,
-      {},
+      freshAuthProof ? { fresh_auth_proof: freshAuthProof } : {},
     ),
   revokeApiKey: (id: string) =>
     request<undefined>('DELETE', `/auth/api-keys/${encodeURIComponent(id)}`),
@@ -191,14 +211,51 @@ export const authApi = {
       'GET',
       `/auth/device/lookup?user_code=${encodeURIComponent(userCode)}`,
     ),
-  approveDevice: (userCode: string) =>
+  approveDevice: (
+    userCode: string,
+    options?: {
+      granted_scopes?: string[]
+      expires_at_ms?: number
+      idle_timeout_secs?: number
+      fresh_auth_proof?: string
+    },
+  ) =>
     request<{ cli_id: string }>('POST', '/auth/device/approve', {
       user_code: userCode,
+      ...options,
     }),
   denyDevice: (userCode: string) =>
     request<undefined>('POST', '/auth/device/deny', {
       user_code: userCode,
     }),
+  lookupPkce: (code: string) =>
+    request<PendingDeviceInfo>(
+      'GET',
+      `/auth/pkce/lookup?code=${encodeURIComponent(code)}`,
+    ),
+  approvePkce: (
+    code: string,
+    options?: {
+      granted_scopes?: string[]
+      expires_at_ms?: number
+      idle_timeout_secs?: number
+      fresh_auth_proof?: string
+    },
+  ) =>
+    request<{ cli_id: string; redirect_uri?: string; state?: string }>(
+      'POST',
+      '/auth/pkce/approve',
+      { code, ...options },
+    ),
+  denyPkce: (code: string) =>
+    request<undefined>('POST', '/auth/pkce/deny', { code }),
+  revokeAllCli: () =>
+    request<{ revoked_count: number }>('DELETE', '/auth/cli'),
+  clearCliMetadata: (id: string) =>
+    request<undefined>(
+      'DELETE',
+      `/auth/cli/${encodeURIComponent(id)}/metadata`,
+    ),
   audit: (limit = 30, signal?: AbortSignal) =>
     request<AuditEvent[]>(
       'GET',
