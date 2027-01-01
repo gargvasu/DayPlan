@@ -284,7 +284,40 @@ async fn api_scopes_auth_openapi_and_emergency_reset_preserve_tasks() {
     assert_eq!(openapi_resp.status(), 200);
     let openapi_text = openapi_resp.text().await.unwrap();
     let spec: Value = serde_json::from_str(&openapi_text).unwrap();
+    assert_eq!(spec["openapi"], "3.1.0");
     assert_eq!(spec["info"]["title"], "DayPlan API");
+    let paths = spec["paths"].as_object().unwrap();
+    for required in [
+        "/healthz",
+        "/api/v1/plan",
+        "/api/v1/history",
+        "/api/v1/settings",
+        "/api/v1/tasks",
+        "/api/v1/tasks/{id}",
+        "/api/v1/tasks/{id}/complete",
+        "/api/v1/tasks/{id}/reopen",
+        "/api/v1/tasks/{id}/reschedule",
+        "/api/v1/reorder",
+        "/api/v1/auth/status",
+        "/api/v1/auth/passkeys",
+        "/api/v1/auth/api-keys",
+        "/api/v1/auth/device/start",
+    ] {
+        assert!(paths.contains_key(required), "missing path {required}");
+        assert!(!required.contains("/v1/v1/"), "duplicate /v1 in {required}");
+    }
+    let schemes = spec["components"]["securitySchemes"].as_object().unwrap();
+    assert!(schemes.contains_key("session_cookie"));
+    assert!(schemes.contains_key("bearer_auth"));
+    let mut op_ids = std::collections::HashSet::new();
+    for (p, item) in paths {
+        for (m, op) in item.as_object().unwrap() {
+            let id = op["operationId"]
+                .as_str()
+                .unwrap_or_else(|| panic!("missing operationId on {m} {p}"));
+            assert!(op_ids.insert(id.to_owned()), "duplicate operationId {id}");
+        }
+    }
 
     // 4. Scoped API keys enforce least privilege.
     let read_key = db

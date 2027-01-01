@@ -413,13 +413,63 @@ async fn reorder_tasks(
     }))
 }
 
-/// DayPlan OpenAPI specification (served auth-protected at `/api/v1/openapi.json`).
+/// DayPlan OpenAPI specification (auto-composed with FoundryKit shared routes at `/api/v1/openapi.json`).
+#[utoipa::path(get, path = "/api/v1/plan", tag = "planner", operation_id = "get_plan", security(("session_cookie" = []), ("bearer_auth" = ["tasks:read"])), params(("start" = Option<String>, Query, description = "Start date YYYY-MM-DD"), ("days" = Option<u32>, Query, description = "Horizon days (1-366)")), responses((status = 200, description = "Computed plan with read-time carry-forward", body = serde_json::Value), (status = 401, description = "Unauthorized"), (status = 403, description = "Missing tasks:read scope")))]
+fn _doc_get_plan() {}
+
+#[utoipa::path(get, path = "/api/v1/history", tag = "planner", operation_id = "get_history", security(("session_cookie" = []), ("bearer_auth" = ["tasks:read"])), params(("limit" = Option<usize>, Query, description = "Page size (1-100)"), ("offset" = Option<usize>, Query, description = "Offset")), responses((status = 200, description = "Paginated completed tasks", body = serde_json::Value), (status = 401, description = "Unauthorized"), (status = 403, description = "Missing tasks:read scope")))]
+fn _doc_get_history() {}
+
+#[utoipa::path(get, path = "/api/v1/settings", tag = "settings", operation_id = "get_settings", security(("session_cookie" = []), ("bearer_auth" = ["settings:read"])), responses((status = 200, description = "Current planner settings", body = SettingsBody), (status = 401, description = "Unauthorized"), (status = 403, description = "Missing settings:read scope")))]
+fn _doc_get_settings() {}
+
+#[utoipa::path(put, path = "/api/v1/settings", tag = "settings", operation_id = "put_settings", security(("session_cookie" = []), ("bearer_auth" = ["settings:write"])), request_body = SettingsBody, responses((status = 200, description = "Updated planner settings", body = SettingsBody), (status = 400, description = "Validation error"), (status = 401, description = "Unauthorized"), (status = 403, description = "Missing settings:write scope")))]
+fn _doc_put_settings() {}
+
+#[utoipa::path(get, path = "/api/v1/tasks", tag = "tasks", operation_id = "list_tasks", security(("session_cookie" = []), ("bearer_auth" = ["tasks:read"])), responses((status = 200, description = "All tasks ordered by sort_key", body = serde_json::Value), (status = 401, description = "Unauthorized"), (status = 403, description = "Missing tasks:read scope")))]
+fn _doc_list_tasks() {}
+
+#[utoipa::path(post, path = "/api/v1/tasks", tag = "tasks", operation_id = "create_task", security(("session_cookie" = []), ("bearer_auth" = ["tasks:write"])), request_body = CreateTaskBody, responses((status = 201, description = "Task created", body = MutationResponse), (status = 200, description = "Idempotent replay", body = MutationResponse), (status = 401, description = "Unauthorized"), (status = 403, description = "Missing tasks:write scope"), (status = 409, description = "ID conflict")))]
+fn _doc_create_task() {}
+
+#[utoipa::path(patch, path = "/api/v1/tasks/{id}", tag = "tasks", operation_id = "edit_task", security(("session_cookie" = []), ("bearer_auth" = ["tasks:write"])), params(("id" = String, Path, description = "Task ID")), request_body = EditTaskBody, responses((status = 200, description = "Task updated", body = MutationResponse), (status = 401, description = "Unauthorized"), (status = 403, description = "Missing tasks:write scope"), (status = 404, description = "Task not found")))]
+fn _doc_edit_task() {}
+
+#[utoipa::path(delete, path = "/api/v1/tasks/{id}", tag = "tasks", operation_id = "delete_task", security(("session_cookie" = []), ("bearer_auth" = ["tasks:write"])), params(("id" = String, Path, description = "Task ID")), responses((status = 200, description = "Task deleted", body = MutationResponse), (status = 401, description = "Unauthorized"), (status = 403, description = "Missing tasks:write scope"), (status = 404, description = "Task not found")))]
+fn _doc_delete_task() {}
+
+#[utoipa::path(post, path = "/api/v1/tasks/{id}/complete", tag = "tasks", operation_id = "complete_task", security(("session_cookie" = []), ("bearer_auth" = ["tasks:write"])), params(("id" = String, Path, description = "Task ID")), responses((status = 200, description = "Task completed", body = MutationResponse), (status = 401, description = "Unauthorized"), (status = 403, description = "Missing tasks:write scope"), (status = 404, description = "Task not found")))]
+fn _doc_complete_task() {}
+
+#[utoipa::path(post, path = "/api/v1/tasks/{id}/reopen", tag = "tasks", operation_id = "reopen_task", security(("session_cookie" = []), ("bearer_auth" = ["tasks:write"])), params(("id" = String, Path, description = "Task ID")), responses((status = 200, description = "Task reopened", body = MutationResponse), (status = 401, description = "Unauthorized"), (status = 403, description = "Missing tasks:write scope"), (status = 404, description = "Task not found")))]
+fn _doc_reopen_task() {}
+
+#[utoipa::path(post, path = "/api/v1/tasks/{id}/reschedule", tag = "tasks", operation_id = "reschedule_task", security(("session_cookie" = []), ("bearer_auth" = ["tasks:write"])), params(("id" = String, Path, description = "Task ID")), request_body = RescheduleBody, responses((status = 200, description = "Task rescheduled", body = MutationResponse), (status = 401, description = "Unauthorized"), (status = 403, description = "Missing tasks:write scope"), (status = 404, description = "Task not found"), (status = 409, description = "Completed task cannot be rescheduled")))]
+fn _doc_reschedule_task() {}
+
+#[utoipa::path(post, path = "/api/v1/reorder", tag = "tasks", operation_id = "reorder_tasks", security(("session_cookie" = []), ("bearer_auth" = ["tasks:write"])), request_body = ReorderBody, responses((status = 200, description = "Tasks reordered", body = MutationResponse), (status = 401, description = "Unauthorized"), (status = 403, description = "Missing tasks:write scope")))]
+fn _doc_reorder_tasks() {}
+
 #[derive(OpenApi)]
 #[openapi(
     info(
         title = "DayPlan API",
         version = "0.2.0",
         description = "Single-owner FoundryKit-native DayPlan planner API."
+    ),
+    paths(
+        _doc_get_plan,
+        _doc_get_history,
+        _doc_get_settings,
+        _doc_put_settings,
+        _doc_list_tasks,
+        _doc_create_task,
+        _doc_edit_task,
+        _doc_delete_task,
+        _doc_complete_task,
+        _doc_reopen_task,
+        _doc_reschedule_task,
+        _doc_reorder_tasks,
     ),
     components(schemas(
         SettingsBody,
