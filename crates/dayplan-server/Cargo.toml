@@ -1,0 +1,38 @@
+[package]
+name = "dayplan-server"
+description = "DayPlan application server: HTTP API and embedded web UI in a single process."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lib]
+name = "dayplan_server"
+path = "src/lib.rs"
+
+[[bin]]
+name = "dayplan-server"
+path = "src/main.rs"
+
+[dependencies]
+axum.workspace = true
+byos-storage.workspace = true
+dayplan-auth.workspace = true
+dayplan-core.workspace = true
+getrandom.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tower.workspace = true
+rust-embed.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+webauthn-authenticator-rs.workspace = true
+webauthn-rs.workspace = true
+
+[lints]
+workspace = true
