@@ -12,9 +12,9 @@ license = "PolyForm-Noncommercial-1.0.0"
 [workspace.dependencies]
 dayplan-core = { path = "crates/dayplan-core" }
 # Pinned FoundryKit revision (explicit SHA until v0.1 release tag is published).
-foundry-auth = { git = "https://github.com/gargvasu/FoundryKit.git", rev = "48a4672380adfd119b89a1f9ec756ee6fa8f1599" }
-foundry-client = { git = "https://github.com/gargvasu/FoundryKit.git", rev = "48a4672380adfd119b89a1f9ec756ee6fa8f1599" }
-foundry-server = { git = "https://github.com/gargvasu/FoundryKit.git", rev = "48a4672380adfd119b89a1f9ec756ee6fa8f1599" }
+foundry-auth = { git = "https://github.com/gargvasu/FoundryKit.git", rev = "d9bbd63f45a1abc0aa14bbbaa3fff0fe72530f0b" }
+foundry-client = { git = "https://github.com/gargvasu/FoundryKit.git", rev = "d9bbd63f45a1abc0aa14bbbaa3fff0fe72530f0b" }
+foundry-server = { git = "https://github.com/gargvasu/FoundryKit.git", rev = "d9bbd63f45a1abc0aa14bbbaa3fff0fe72530f0b" }
 
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json", "query"] }
 jiff = { version = "1", default-features = false, features = ["std", "serde", "tzdb-bundle-always"] }
