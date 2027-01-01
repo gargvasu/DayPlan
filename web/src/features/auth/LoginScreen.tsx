@@ -98,7 +98,7 @@ export function LoginScreen({
         </Button>
         {appleLoginAvailable && (
           <a
-            href="/api/auth/apple/login"
+            href="/api/v1/auth/apple/login"
             className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-black px-4 text-[17px] font-medium text-white transition-opacity outline-none hover:opacity-90 focus-visible:ring-3 focus-visible:ring-ring/50 dark:border dark:border-white/20"
           >
             <AppleLogo />

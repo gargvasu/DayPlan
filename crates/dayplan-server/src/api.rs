@@ -1,38 +1,77 @@
-//! JSON API under `/api`. Authentication is applied by the caller (`app::router`).
+//! Versioned DayPlan planner API mounted under `/api/v1`.
+//!
+//! Authentication is enforced via FoundryKit's `require_session_or_bearer`.
+//! Browser owner sessions have full owner access; Bearer API keys and CLI credentials are
+//! strictly checked against least-privilege scopes (`tasks:read`, `tasks:write`,
+//! `settings:read`, `settings:write`).
 
 use std::str::FromStr;
-use std::sync::Arc;
 
-use axum::extract::{DefaultBodyLimit, Path, Query, State};
-use axum::routing::{delete, get, patch, post, put};
+use axum::extract::{DefaultBodyLimit, Extension, Path, Query, State};
+use axum::http::StatusCode;
+use axum::middleware::from_fn_with_state;
+use axum::routing::{get, patch, post};
 use axum::{Json, Router};
-use dayplan_core::{Command, Date, MAX_HORIZON_DAYS, Plan, Settings};
+use dayplan_core::{Command, Date, HistoryPage, MAX_HORIZON_DAYS, Plan, Settings, Timestamp};
+use foundry_auth::{ActorKind, CredentialKind, VerifiedCredential};
+use foundry_server::auth_routes::AuthShared;
+use foundry_server::error::ApiError;
+use foundry_server::security::require_session_or_bearer;
 use serde::{Deserialize, Serialize};
+use utoipa::{OpenApi, ToSchema};
 
-use crate::error::ApiError;
-use crate::service::{Mutation, TaskService};
+use crate::db::PlannerStore;
+use crate::error::map_store_error;
 
 const MAX_BODY: usize = 64 * 1024;
 
-pub type Service = Arc<TaskService>;
+pub const SCOPE_TASKS_READ: &str = "tasks:read";
+pub const SCOPE_TASKS_WRITE: &str = "tasks:write";
+pub const SCOPE_SETTINGS_READ: &str = "settings:read";
+pub const SCOPE_SETTINGS_WRITE: &str = "settings:write";
 
-/// Routes for the planner (no authentication here).
-pub fn router(service: Service) -> Router {
+#[derive(Clone)]
+pub struct AppState {
+    pub store: PlannerStore,
+}
+
+/// Builds the authenticated `/api/v1` planner router.
+pub fn router(store: PlannerStore, auth_shared: AuthShared) -> Router {
+    let state = AppState { store };
     Router::new()
         .route("/plan", get(get_plan))
         .route("/history", get(get_history))
-        .route("/settings", get(get_settings))
-        .route("/settings", put(put_settings))
-        .route("/storage/health", get(get_storage_health))
-        .route("/tasks", post(create_task))
-        .route("/tasks/{id}", patch(edit_task))
-        .route("/tasks/{id}", delete(delete_task))
+        .route("/settings", get(get_settings).put(put_settings))
+        .route("/tasks", get(list_tasks).post(create_task))
+        .route("/tasks/{id}", patch(edit_task).delete(delete_task))
         .route("/tasks/{id}/complete", post(complete_task))
         .route("/tasks/{id}/reopen", post(reopen_task))
         .route("/tasks/{id}/reschedule", post(reschedule_task))
-        .route("/reorder", post(reorder))
+        .route("/reorder", post(reorder_tasks))
         .layer(DefaultBodyLimit::max(MAX_BODY))
-        .with_state(service)
+        .layer(from_fn_with_state(auth_shared, require_session_or_bearer))
+        .with_state(state)
+}
+
+fn check_scope(cred: Option<&VerifiedCredential>, required: &str) -> Result<(), ApiError> {
+    match cred {
+        None => Ok(()),
+        Some(c) if c.has_scope(required) => Ok(()),
+        Some(_) => Err(ApiError::forbidden("missing required scope")),
+    }
+}
+
+fn actor_from_cred(cred: Option<&VerifiedCredential>) -> (ActorKind, String) {
+    match cred {
+        None => (ActorKind::Browser, "owner".to_owned()),
+        Some(c) => {
+            let kind = match c.kind {
+                CredentialKind::ApiKey => ActorKind::ApiKey,
+                CredentialKind::Cli => ActorKind::Cli,
+            };
+            (kind, c.id.clone())
+        }
+    }
 }
 
 fn parse_date(s: &str) -> Result<Date, ApiError> {
@@ -53,16 +92,76 @@ struct PlanResponse {
     plan: Plan,
 }
 
+#[derive(Deserialize)]
+struct HistoryQuery {
+    limit: Option<usize>,
+    offset: Option<usize>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SettingsBody {
+    pub timezone: String,
+    pub default_horizon_days: u32,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CreateTaskBody {
+    pub id: String,
+    pub title: String,
+    #[serde(default)]
+    pub notes: Option<String>,
+    pub date: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct EditTaskBody {
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub notes: Option<String>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RescheduleBody {
+    pub date: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ReorderBody {
+    pub ids: Vec<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct MutationResponse {
+    pub revision: u64,
+    pub changed: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub task_id: Option<String>,
+}
+
+#[derive(Serialize)]
+struct TasksListResponse {
+    revision: u64,
+    tasks: Vec<dayplan_core::Task>,
+}
+
 async fn get_plan(
-    State(s): State<Service>,
+    State(state): State<AppState>,
+    cred: Option<Extension<VerifiedCredential>>,
     Query(q): Query<PlanQuery>,
 ) -> Result<Json<PlanResponse>, ApiError> {
+    check_scope(cred.as_ref().map(|e| &e.0), SCOPE_TASKS_READ)?;
     let start = q.start.as_deref().map(parse_date).transpose()?;
-    let days = match q.days {
-        Some(d) => d,
-        None => s.settings().await?.default_horizon_days,
-    };
-    let (revision, timezone, plan) = s.plan(start, days).await?;
+    let (revision, timezone, plan) = state
+        .store
+        .plan(start, q.days, Timestamp::now())
+        .await
+        .map_err(map_store_error)?;
     Ok(Json(PlanResponse {
         revision,
         timezone,
@@ -70,142 +169,265 @@ async fn get_plan(
     }))
 }
 
-#[derive(Deserialize)]
-struct HistoryQuery {
-    limit: Option<usize>,
-    offset: Option<usize>,
-}
-
 async fn get_history(
-    State(s): State<Service>,
+    State(state): State<AppState>,
+    cred: Option<Extension<VerifiedCredential>>,
     Query(q): Query<HistoryQuery>,
-) -> Result<Json<dayplan_core::HistoryPage>, ApiError> {
-    Ok(Json(
-        s.history(q.limit.unwrap_or(50), q.offset.unwrap_or(0))
-            .await?,
-    ))
+) -> Result<Json<HistoryPage>, ApiError> {
+    check_scope(cred.as_ref().map(|e| &e.0), SCOPE_TASKS_READ)?;
+    let page = state
+        .store
+        .history(q.limit.unwrap_or(50), q.offset.unwrap_or(0))
+        .await
+        .map_err(map_store_error)?;
+    Ok(Json(page))
 }
 
-async fn get_settings(State(s): State<Service>) -> Result<Json<Settings>, ApiError> {
-    Ok(Json(s.settings().await?))
-}
-
-async fn get_storage_health(State(s): State<Service>) -> Json<crate::service::StorageHealthReport> {
-    Json(s.storage_health().await)
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct SettingsBody {
-    timezone: String,
-    default_horizon_days: u32,
+async fn get_settings(
+    State(state): State<AppState>,
+    cred: Option<Extension<VerifiedCredential>>,
+) -> Result<Json<Settings>, ApiError> {
+    check_scope(cred.as_ref().map(|e| &e.0), SCOPE_SETTINGS_READ)?;
+    let (settings, _) = state.store.settings().await.map_err(map_store_error)?;
+    Ok(Json(settings))
 }
 
 async fn put_settings(
-    State(s): State<Service>,
-    Json(b): Json<SettingsBody>,
+    State(state): State<AppState>,
+    cred: Option<Extension<VerifiedCredential>>,
+    Json(body): Json<SettingsBody>,
 ) -> Result<Json<Settings>, ApiError> {
-    if b.default_horizon_days == 0 || b.default_horizon_days > MAX_HORIZON_DAYS {
+    check_scope(cred.as_ref().map(|e| &e.0), SCOPE_SETTINGS_WRITE)?;
+    if body.default_horizon_days == 0 || body.default_horizon_days > MAX_HORIZON_DAYS {
         return Err(ApiError::bad_request("default horizon must be 1-366 days"));
     }
-    Ok(Json(
-        s.update_settings(b.timezone, b.default_horizon_days)
-            .await?,
-    ))
+    let (actor_kind, actor_id) = actor_from_cred(cred.as_ref().map(|e| &e.0));
+    let updated = state
+        .store
+        .update_settings(
+            body.timezone,
+            body.default_horizon_days,
+            actor_kind,
+            actor_id,
+        )
+        .await
+        .map_err(map_store_error)?;
+    Ok(Json(updated))
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct CreateBody {
-    id: String,
-    title: String,
-    notes: Option<String>,
-    date: String,
+async fn list_tasks(
+    State(state): State<AppState>,
+    cred: Option<Extension<VerifiedCredential>>,
+) -> Result<Json<TasksListResponse>, ApiError> {
+    check_scope(cred.as_ref().map(|e| &e.0), SCOPE_TASKS_READ)?;
+    let (revision, tasks) = state.store.list_tasks().await.map_err(map_store_error)?;
+    Ok(Json(TasksListResponse { revision, tasks }))
 }
 
 async fn create_task(
-    State(s): State<Service>,
-    Json(b): Json<CreateBody>,
-) -> Result<Json<Mutation>, ApiError> {
-    let date = parse_date(&b.date)?;
-    Ok(Json(
-        s.mutate(Command::Create {
-            id: b.id,
-            title: b.title,
-            notes: b.notes,
-            date,
-        })
-        .await?,
+    State(state): State<AppState>,
+    cred: Option<Extension<VerifiedCredential>>,
+    Json(body): Json<CreateTaskBody>,
+) -> Result<(StatusCode, Json<MutationResponse>), ApiError> {
+    check_scope(cred.as_ref().map(|e| &e.0), SCOPE_TASKS_WRITE)?;
+    let date = parse_date(&body.date)?;
+    let (actor_kind, actor_id) = actor_from_cred(cred.as_ref().map(|e| &e.0));
+    let (revision, outcome, _) = state
+        .store
+        .apply(
+            Command::Create {
+                id: body.id,
+                title: body.title,
+                notes: body.notes,
+                date,
+            },
+            Timestamp::now(),
+            actor_kind,
+            actor_id,
+        )
+        .await
+        .map_err(map_store_error)?;
+    let status = if outcome.changed {
+        StatusCode::CREATED
+    } else {
+        StatusCode::OK
+    };
+    Ok((
+        status,
+        Json(MutationResponse {
+            revision,
+            changed: outcome.changed,
+            task_id: outcome.task_id,
+        }),
     ))
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct EditBody {
-    title: Option<String>,
-    notes: Option<String>,
 }
 
 async fn edit_task(
-    State(s): State<Service>,
+    State(state): State<AppState>,
+    cred: Option<Extension<VerifiedCredential>>,
     Path(id): Path<String>,
-    Json(b): Json<EditBody>,
-) -> Result<Json<Mutation>, ApiError> {
-    Ok(Json(
-        s.mutate(Command::Edit {
-            id,
-            title: b.title,
-            notes: b.notes,
-        })
-        .await?,
-    ))
+    Json(body): Json<EditTaskBody>,
+) -> Result<Json<MutationResponse>, ApiError> {
+    check_scope(cred.as_ref().map(|e| &e.0), SCOPE_TASKS_WRITE)?;
+    let (actor_kind, actor_id) = actor_from_cred(cred.as_ref().map(|e| &e.0));
+    let (revision, outcome, _) = state
+        .store
+        .apply(
+            Command::Edit {
+                id,
+                title: body.title,
+                notes: body.notes,
+            },
+            Timestamp::now(),
+            actor_kind,
+            actor_id,
+        )
+        .await
+        .map_err(map_store_error)?;
+    Ok(Json(MutationResponse {
+        revision,
+        changed: outcome.changed,
+        task_id: outcome.task_id,
+    }))
 }
 
 async fn delete_task(
-    State(s): State<Service>,
+    State(state): State<AppState>,
+    cred: Option<Extension<VerifiedCredential>>,
     Path(id): Path<String>,
-) -> Result<Json<Mutation>, ApiError> {
-    Ok(Json(s.mutate(Command::Delete { id }).await?))
+) -> Result<Json<MutationResponse>, ApiError> {
+    check_scope(cred.as_ref().map(|e| &e.0), SCOPE_TASKS_WRITE)?;
+    let (actor_kind, actor_id) = actor_from_cred(cred.as_ref().map(|e| &e.0));
+    let (revision, outcome, _) = state
+        .store
+        .apply(
+            Command::Delete { id },
+            Timestamp::now(),
+            actor_kind,
+            actor_id,
+        )
+        .await
+        .map_err(map_store_error)?;
+    Ok(Json(MutationResponse {
+        revision,
+        changed: outcome.changed,
+        task_id: outcome.task_id,
+    }))
 }
 
 async fn complete_task(
-    State(s): State<Service>,
+    State(state): State<AppState>,
+    cred: Option<Extension<VerifiedCredential>>,
     Path(id): Path<String>,
-) -> Result<Json<Mutation>, ApiError> {
-    Ok(Json(s.mutate(Command::Complete { id }).await?))
+) -> Result<Json<MutationResponse>, ApiError> {
+    check_scope(cred.as_ref().map(|e| &e.0), SCOPE_TASKS_WRITE)?;
+    let (actor_kind, actor_id) = actor_from_cred(cred.as_ref().map(|e| &e.0));
+    let (revision, outcome, _) = state
+        .store
+        .apply(
+            Command::Complete { id },
+            Timestamp::now(),
+            actor_kind,
+            actor_id,
+        )
+        .await
+        .map_err(map_store_error)?;
+    Ok(Json(MutationResponse {
+        revision,
+        changed: outcome.changed,
+        task_id: outcome.task_id,
+    }))
 }
 
 async fn reopen_task(
-    State(s): State<Service>,
+    State(state): State<AppState>,
+    cred: Option<Extension<VerifiedCredential>>,
     Path(id): Path<String>,
-) -> Result<Json<Mutation>, ApiError> {
-    Ok(Json(s.mutate(Command::Reopen { id }).await?))
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct RescheduleBody {
-    date: String,
+) -> Result<Json<MutationResponse>, ApiError> {
+    check_scope(cred.as_ref().map(|e| &e.0), SCOPE_TASKS_WRITE)?;
+    let (actor_kind, actor_id) = actor_from_cred(cred.as_ref().map(|e| &e.0));
+    let (revision, outcome, _) = state
+        .store
+        .apply(
+            Command::Reopen { id },
+            Timestamp::now(),
+            actor_kind,
+            actor_id,
+        )
+        .await
+        .map_err(map_store_error)?;
+    Ok(Json(MutationResponse {
+        revision,
+        changed: outcome.changed,
+        task_id: outcome.task_id,
+    }))
 }
 
 async fn reschedule_task(
-    State(s): State<Service>,
+    State(state): State<AppState>,
+    cred: Option<Extension<VerifiedCredential>>,
     Path(id): Path<String>,
-    Json(b): Json<RescheduleBody>,
-) -> Result<Json<Mutation>, ApiError> {
-    let date = parse_date(&b.date)?;
-    Ok(Json(s.mutate(Command::Reschedule { id, date }).await?))
+    Json(body): Json<RescheduleBody>,
+) -> Result<Json<MutationResponse>, ApiError> {
+    check_scope(cred.as_ref().map(|e| &e.0), SCOPE_TASKS_WRITE)?;
+    let date = parse_date(&body.date)?;
+    let (actor_kind, actor_id) = actor_from_cred(cred.as_ref().map(|e| &e.0));
+    let (revision, outcome, _) = state
+        .store
+        .apply(
+            Command::Reschedule { id, date },
+            Timestamp::now(),
+            actor_kind,
+            actor_id,
+        )
+        .await
+        .map_err(map_store_error)?;
+    Ok(Json(MutationResponse {
+        revision,
+        changed: outcome.changed,
+        task_id: outcome.task_id,
+    }))
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ReorderBody {
-    ids: Vec<String>,
+async fn reorder_tasks(
+    State(state): State<AppState>,
+    cred: Option<Extension<VerifiedCredential>>,
+    Json(body): Json<ReorderBody>,
+) -> Result<Json<MutationResponse>, ApiError> {
+    check_scope(cred.as_ref().map(|e| &e.0), SCOPE_TASKS_WRITE)?;
+    let (actor_kind, actor_id) = actor_from_cred(cred.as_ref().map(|e| &e.0));
+    let (revision, outcome, _) = state
+        .store
+        .apply(
+            Command::Reorder { ids: body.ids },
+            Timestamp::now(),
+            actor_kind,
+            actor_id,
+        )
+        .await
+        .map_err(map_store_error)?;
+    Ok(Json(MutationResponse {
+        revision,
+        changed: outcome.changed,
+        task_id: outcome.task_id,
+    }))
 }
 
-async fn reorder(
-    State(s): State<Service>,
-    Json(b): Json<ReorderBody>,
-) -> Result<Json<Mutation>, ApiError> {
-    Ok(Json(s.mutate(Command::Reorder { ids: b.ids }).await?))
-}
+/// DayPlan OpenAPI specification (served auth-protected at `/api/v1/openapi.json`).
+#[derive(OpenApi)]
+#[openapi(
+    info(
+        title = "DayPlan API",
+        version = "0.2.0",
+        description = "Single-owner FoundryKit-native DayPlan planner API."
+    ),
+    components(schemas(
+        SettingsBody,
+        CreateTaskBody,
+        EditTaskBody,
+        RescheduleBody,
+        ReorderBody,
+        MutationResponse,
+    ))
+)]
+pub struct DayPlanApiDoc;

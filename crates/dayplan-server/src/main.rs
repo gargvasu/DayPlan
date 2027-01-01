@@ -1,182 +1,132 @@
-//! DayPlan server process entry point.
+//! DayPlan server entry point (single binary + embedded SPA + SQLite).
 
-use std::env::{self, VarError};
-use std::error::Error;
-use std::io::IsTerminal;
 use std::process::ExitCode;
 use std::sync::Arc;
 
-use byos_storage::{AnyStorage, LocalOptions, LocalStorage, WebDavConfig, WebDavStorage};
-use dayplan_auth::Auth;
 use dayplan_server::app::build_router;
-use dayplan_server::config::{Config, StorageConfig};
-use dayplan_server::service::{TaskService, system_clock};
+use dayplan_server::db::PlannerStore;
+use foundry_auth::{AppleConfig, Auth, Origin, SharedDb, SyncMode};
+use foundry_server::config::ServerConfig;
+use foundry_server::observability::init_tracing;
 use tokio::net::TcpListener;
-use tracing_subscriber::EnvFilter;
 
 #[tokio::main]
 async fn main() -> ExitCode {
-    if env::args().nth(1).as_deref() == Some("healthcheck") {
-        return healthcheck();
+    if std::env::args().nth(1).as_deref() == Some("healthcheck") {
+        let bind = std::env::var("FOUNDRY_BIND").unwrap_or_else(|_| "0.0.0.0:8080".to_owned());
+        let Ok(addr) = bind.parse() else {
+            return ExitCode::FAILURE;
+        };
+        return match foundry_server::healthcheck::probe(foundry_server::healthcheck::probe_target(
+            addr,
+        )) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(_) => ExitCode::FAILURE,
+        };
     }
-    if let Err(err) = init_tracing() {
-        #[allow(clippy::print_stderr, reason = "the logger is unavailable")]
-        {
-            eprintln!("failed to initialise logging: {err}");
-        }
-        return ExitCode::FAILURE;
-    }
-    match run().await {
-        Ok(()) => ExitCode::SUCCESS,
+
+    let config = match ServerConfig::from_env("FOUNDRY") {
+        Ok(c) => c,
         Err(err) => {
-            tracing::error!(error = %err, "fatal error");
-            ExitCode::FAILURE
+            #[allow(clippy::print_stderr, reason = "logger not initialized")]
+            {
+                eprintln!("config error: {err}");
+            }
+            return ExitCode::FAILURE;
         }
-    }
-}
-
-/// Container health probe (`dayplan-server healthcheck`): exit 0 only if the local server answers `/healthz`.
-fn healthcheck() -> ExitCode {
-    let bind = env::var("DAYPLAN_BIND").unwrap_or_else(|_| "0.0.0.0:8080".to_owned());
-    let Ok(bind) = bind.parse() else {
+    };
+    if let Err(err) = init_tracing(&config.log_filter, config.log_format) {
+        #[allow(clippy::print_stderr, reason = "logger failed to initialize")]
+        {
+            eprintln!("logging error: {err}");
+        }
         return ExitCode::FAILURE;
-    };
-    match dayplan_server::healthcheck::probe(dayplan_server::healthcheck::probe_target(bind)) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(_) => ExitCode::FAILURE,
     }
-}
 
-fn init_tracing() -> Result<(), Box<dyn Error + Send + Sync>> {
-    let filter = match env::var("DAYPLAN_LOG") {
-        Ok(directives) => EnvFilter::try_new(directives)?,
-        Err(VarError::NotPresent) => EnvFilter::new("info"),
-        Err(err) => return Err(err.into()),
-    };
-    tracing_subscriber::fmt()
-        .with_env_filter(filter)
-        // Colour only for humans at a terminal, not in `docker logs` or files.
-        .with_ansi(std::io::stdout().is_terminal())
-        .try_init()
-}
-
-async fn run() -> Result<(), Box<dyn Error>> {
-    let config = Config::from_env()?;
-    let (storage, scope) = match &config.storage {
-        StorageConfig::Local { dir } => (
-            AnyStorage::from(LocalStorage::create(dir, LocalOptions::default())?),
-            "local".to_owned(),
-        ),
-        StorageConfig::WebDav {
-            url,
-            user,
-            password,
-            conditional_create_verified,
-            conditional_verified,
-            etag_unique,
-            mutable_cas,
-        } => {
-            let mut wd = WebDavConfig::new(url.clone(), user.clone(), password.expose());
-            wd.connect_timeout = config.resilience.connect_timeout;
-            wd.request_timeout = config.resilience.request_timeout;
-            // ResilientStorage owns bounded safe retries so attempts do not multiply.
-            wd.max_attempts = 1;
-            wd.verified_conditional_create = *conditional_create_verified;
-            wd.verified_conditional_writes = *conditional_verified;
-            wd.version_token_unique_per_write = *etag_unique;
-            wd.atomic_compare_and_swap = *mutable_cas;
-            let host = url
-                .strip_prefix("https://")
-                .or_else(|| url.strip_prefix("http://"))
-                .and_then(|rest| rest.split('/').next())
-                .unwrap_or("webdav");
-            (
-                AnyStorage::from(WebDavStorage::new(wd)?),
-                format!("webdav:{host}"),
-            )
+    let default_tz = std::env::var("DAYPLAN_DEFAULT_TIMEZONE").unwrap_or_else(|_| "UTC".to_owned());
+    let db_path = config.data_dir.join("db").join("app.db");
+    let db = match SharedDb::open(&db_path, SyncMode::Normal) {
+        Ok(d) => d,
+        Err(err) => {
+            tracing::error!(error = %err, "cannot open SQLite database");
+            return ExitCode::FAILURE;
         }
     };
-    let service = TaskService::open_with_persistence(
-        storage,
-        system_clock(),
-        &config.timezone,
-        scope,
-        config.persistence_mode,
-        config.consistency_mode,
-        config.resilience.clone(),
-        config.require_verified_conditional,
-    )
-    .await
-    .map_err(|err| format!("cannot open task storage: {}", err.message))?;
-    let apple_config = match &config.apple_config_file {
-        Some(path) => dayplan_auth::AppleConfig::load_from_env_file(path)?,
+    let store = match PlannerStore::init(db.clone(), &default_tz) {
+        Ok(s) => s,
+        Err(err) => {
+            tracing::error!(error = %err, "cannot initialize planner store");
+            return ExitCode::FAILURE;
+        }
+    };
+
+    let auth_origin = match Origin::parse(config.origin.rp_id(), config.origin.as_str()) {
+        Ok(o) => o,
+        Err(err) => {
+            tracing::error!(error = %err, "invalid origin");
+            return ExitCode::FAILURE;
+        }
+    };
+    let apple = match std::env::var_os("FOUNDRY_APPLE_ENV_FILE") {
+        Some(path) => match AppleConfig::load_from_env_file(std::path::Path::new(&path)) {
+            Ok(cfg) => cfg,
+            Err(err) => {
+                tracing::error!(error = %err, "invalid Apple Sign In configuration");
+                return ExitCode::FAILURE;
+            }
+        },
         None => None,
     };
-    let auth = Arc::new(Auth::open_with_apple(
-        &config.auth_dir,
-        &config.origin,
-        apple_config,
-    )?);
-    let apple_st = auth.apple_status();
-    tracing::info!(
-        apple_configured = apple_st.configured,
-        apple_enabled = apple_st.enabled,
-        apple_linked = apple_st.linked,
-        "auth initialized"
-    );
-    if let Some(code) = auth.setup_code() {
-        // Deliberate, documented trade-off (docs/auth.md): the code appears in the log exactly once,
-        // only while no passkey exists, and is useless once the first passkey is registered.
+    let auth = match Auth::new(db.clone(), &auth_origin, &config.app_name, apple) {
+        Ok(a) => Arc::new(a),
+        Err(err) => {
+            tracing::error!(error = %err, "auth init failed");
+            return ExitCode::FAILURE;
+        }
+    };
+    if let Some(code) = auth.take_initial_setup_code() {
         tracing::warn!(
-            "FIRST-RUN SETUP: no passkey is enrolled. Open {} and enter setup code {code} to enroll \
-             the first passkey. This code is logged once and expires when a passkey is registered.",
+            "FIRST-RUN SETUP: open {} and enter setup code {code}",
             config.origin.as_str()
         );
     }
 
-    let app = build_router(Arc::new(service), auth, &config.origin);
-    let listener = TcpListener::bind(config.bind).await?;
-    tracing::info!(
-        addr = %config.bind,
-        origin = config.origin.as_str(),
-        version = env!("CARGO_PKG_VERSION"),
-        "listening"
-    );
-
-    axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal())
-        .await?;
-    tracing::info!("shut down cleanly");
-    Ok(())
-}
-
-/// Resolves on SIGINT or SIGTERM (Docker stop).
-async fn shutdown_signal() {
-    let ctrl_c = async {
-        if let Err(err) = tokio::signal::ctrl_c().await {
-            tracing::error!(error = %err, "cannot listen for ctrl-c");
-            std::future::pending::<()>().await;
+    let app = build_router(&config, auth, store);
+    let listener = match TcpListener::bind(config.bind).await {
+        Ok(l) => l,
+        Err(err) => {
+            tracing::error!(error = %err, "cannot bind listener");
+            return ExitCode::FAILURE;
         }
     };
+    tracing::info!(app = %config.app_name, addr = %config.bind, "dayplan listening");
+    let res = axum::serve(listener, app)
+        .with_graceful_shutdown(shutdown_signal())
+        .await;
+    db.shutdown();
+    if let Err(err) = res {
+        tracing::error!(error = %err, "server error");
+        return ExitCode::FAILURE;
+    }
+    ExitCode::SUCCESS
+}
 
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        drop(tokio::signal::ctrl_c().await);
+    };
     #[cfg(unix)]
     let terminate = async {
-        use tokio::signal::unix::{SignalKind, signal};
-        match signal(SignalKind::terminate()) {
-            Ok(mut stream) => {
-                stream.recv().await;
-            }
-            Err(err) => {
-                tracing::error!(error = %err, "cannot listen for SIGTERM");
-                std::future::pending::<()>().await;
-            }
+        if let Ok(mut sig) =
+            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+        {
+            sig.recv().await;
         }
     };
     #[cfg(not(unix))]
     let terminate = std::future::pending::<()>();
-
     tokio::select! {
-        () = ctrl_c => tracing::info!("received ctrl-c"),
-        () = terminate => tracing::info!("received SIGTERM"),
+        () = ctrl_c => {},
+        () = terminate => {},
     }
 }

@@ -101,7 +101,7 @@ describe('request', () => {
     await expect(api.logout()).resolves.toBeUndefined()
     await api.reorder(['a', 'b'])
     const calls = fetchMock.mock.calls as unknown as [string, RequestInit][]
-    expect(calls[1]?.[0]).toBe('/api/reorder')
+    expect(calls[1]?.[0]).toBe('/api/v1/reorder')
     expect(calls[1]?.[1]).toMatchObject({
       method: 'POST',
       credentials: 'same-origin',
@@ -114,6 +114,6 @@ describe('request', () => {
     vi.stubGlobal('fetch', fetchMock)
     await api.plan({ start: '2027-01-02', days: 1 })
     const calls = fetchMock.mock.calls as unknown as [string][]
-    expect(calls[0]?.[0]).toBe('/api/plan?days=1&start=2027-01-02')
+    expect(calls[0]?.[0]).toBe('/api/v1/plan?days=1&start=2027-01-02')
   })
 })

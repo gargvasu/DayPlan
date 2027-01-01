@@ -78,10 +78,10 @@ function mockFetch(authState: string, extra: Route = () => undefined) {
     if (custom instanceof Response) return Promise.resolve(custom)
     let body = custom
     if (custom === undefined) {
-      if (input === '/api/auth/status') body = { state: authState }
-      else if (input === '/api/settings')
+      if (input === '/api/v1/auth/status') body = { state: authState }
+      else if (input === '/api/v1/settings')
         body = { schema_version: 1, timezone: 'UTC', default_horizon_days: 7 }
-      else if (input.startsWith('/api/plan')) body = plan()
+      else if (input.startsWith('/api/v1/plan')) body = plan()
       else body = { revision: 5 }
     }
     return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }))
@@ -130,7 +130,7 @@ describe('App', () => {
     expect(screen.getByText('1 of 3 done')).toBeInTheDocument()
     // First run: horizon comes from settings.default_horizon_days (7).
     await waitFor(() => {
-      expect(calls.some((c) => c.url === '/api/plan?days=7')).toBe(true)
+      expect(calls.some((c) => c.url === '/api/v1/plan?days=7')).toBe(true)
     })
   })
 
@@ -138,11 +138,11 @@ describe('App', () => {
     const user = userEvent.setup()
     let done = false
     const calls = mockFetch('authenticated', (url, init) => {
-      if (init?.method === 'POST' && url === '/api/tasks/t1/complete') {
+      if (init?.method === 'POST' && url === '/api/v1/tasks/t1/complete') {
         done = true
         return { revision: 5 }
       }
-      return url.startsWith('/api/plan') ? plan(done) : undefined
+      return url.startsWith('/api/v1/plan') ? plan(done) : undefined
     })
     render(<App />)
     const toggle = await screen.findByRole('checkbox', {
@@ -154,14 +154,14 @@ describe('App', () => {
     ).toBeInTheDocument()
     expect(
       calls.some(
-        (c) => c.method === 'POST' && c.url === '/api/tasks/t1/complete',
+        (c) => c.method === 'POST' && c.url === '/api/v1/tasks/t1/complete',
       ),
     ).toBe(true)
   })
 
   it('shows the server message and a retry button when the plan fails', async () => {
     mockFetch('authenticated', (url) =>
-      url.startsWith('/api/plan')
+      url.startsWith('/api/v1/plan')
         ? new Response(
             JSON.stringify({
               error: {

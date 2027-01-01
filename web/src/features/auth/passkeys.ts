@@ -1,5 +1,6 @@
+// Extracted and generalized from DayPlan (94deebb: web/src/features/auth/passkeys.ts).
 import { request } from '@/lib/api'
-import type { AuthState } from '@/lib/types'
+import type { AuthState } from '@/lib/authApi'
 import {
   prepareCreationOptions,
   prepareRequestOptions,
@@ -35,7 +36,7 @@ function ensureSupported(): void {
   if (!passkeysSupported()) {
     throw new PasskeyError(
       'unsupported',
-      'This browser does not support passkeys. Use a current version of Safari, Chrome, Edge or Firefox over HTTPS.',
+      'This browser does not support passkeys. Use a current browser over HTTPS or Sign in with Apple.',
     )
   }
 }
@@ -51,13 +52,13 @@ function mapDomError(e: unknown, registering: boolean): unknown {
     if (e.name === 'InvalidStateError' && registering) {
       return new PasskeyError(
         'failed',
-        'A passkey for DayPlan already exists on this device.',
+        'A passkey for this app already exists on this device.',
       )
     }
     if (e.name === 'SecurityError') {
       return new PasskeyError(
         'failed',
-        'Passkeys need a secure (HTTPS) origin that matches the server configuration.',
+        'Passkeys require an HTTPS origin matching the server configuration.',
       )
     }
     return new PasskeyError(
@@ -73,13 +74,18 @@ interface StartResponse<O> {
   options: O
 }
 
-/** Registers a passkey. Pass the one-time setup code during first-run setup; omit when signed in. */
-export async function registerPasskey(setupCode?: string): Promise<AuthState> {
+export async function registerPasskey(
+  setupCode?: string,
+  label?: string,
+): Promise<AuthState> {
   ensureSupported()
+  const body: Record<string, string> = {}
+  if (setupCode !== undefined) body.setup_code = setupCode
+  if (label !== undefined && label.trim() !== '') body.label = label.trim()
   const start = await request<StartResponse<CreationOptionsJSON>>(
     'POST',
-    '/auth/register/start',
-    setupCode === undefined ? {} : { setup_code: setupCode },
+    '/v1/auth/register/start',
+    body,
   )
   let cred: Credential | null
   try {
@@ -94,7 +100,7 @@ export async function registerPasskey(setupCode?: string): Promise<AuthState> {
   }
   const res = await request<{ state: AuthState }>(
     'POST',
-    '/auth/register/finish',
+    '/v1/auth/register/finish',
     { token: start.token, credential: serializeRegistration(cred) },
   )
   return res.state
@@ -104,7 +110,7 @@ export async function signInWithPasskey(): Promise<AuthState> {
   ensureSupported()
   const start = await request<StartResponse<RequestOptionsJSON>>(
     'POST',
-    '/auth/login/start',
+    '/v1/auth/login/start',
     {},
   )
   let cred: Credential | null
@@ -120,18 +126,17 @@ export async function signInWithPasskey(): Promise<AuthState> {
   }
   const res = await request<{ state: AuthState }>(
     'POST',
-    '/auth/login/finish',
+    '/v1/auth/login/finish',
     { token: start.token, credential: serializeAuthentication(cred) },
   )
   return res.state
 }
 
-/** Verifies a fresh passkey assertion for sensitive security actions (link/unlink Apple). */
 export async function reauthenticateWithPasskey(): Promise<void> {
   ensureSupported()
   const start = await request<StartResponse<RequestOptionsJSON>>(
     'POST',
-    '/auth/reauth/start',
+    '/v1/auth/reauth/start',
     {},
   )
   let cred: Credential | null
@@ -145,7 +150,7 @@ export async function reauthenticateWithPasskey(): Promise<void> {
   if (!(cred instanceof PublicKeyCredential)) {
     throw new PasskeyError('cancelled', 'No passkey was selected.')
   }
-  await request<undefined>('POST', '/auth/reauth/finish', {
+  await request<undefined>('POST', '/v1/auth/reauth/finish', {
     token: start.token,
     credential: serializeAuthentication(cred),
   })

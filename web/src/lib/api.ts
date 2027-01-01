@@ -72,7 +72,7 @@ export async function request<T>(
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   let res: Response
   try {
-    res = await fetch(`/api${path}`, {
+    res = await fetch(`/api/v1${path}`, {
       method,
       headers,
       credentials: 'same-origin',
