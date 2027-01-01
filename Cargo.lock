@@ -623,6 +623,7 @@ dependencies = [
  "rust-embed",
  "serde",
  "serde_json",
+ "sha2",
  "tokio",
  "tower",
  "tracing",
@@ -817,7 +818,7 @@ dependencies = [
 [[package]]
 name = "foundry-auth"
 version = "0.1.0"
-source = "git+https://github.com/gargvasu/FoundryKit.git?rev=abb9eb517e5f409779e0886302ca1e64e9e3285b#abb9eb517e5f409779e0886302ca1e64e9e3285b"
+source = "git+https://github.com/gargvasu/FoundryKit.git?rev=ae0a295ff3f4bfc14545e9b1c9ed24e399e9688f#ae0a295ff3f4bfc14545e9b1c9ed24e399e9688f"
 dependencies = [
  "base64 0.23.1",
  "getrandom 0.4.4",
@@ -840,7 +841,7 @@ dependencies = [
 [[package]]
 name = "foundry-client"
 version = "0.1.0"
-source = "git+https://github.com/gargvasu/FoundryKit.git?rev=abb9eb517e5f409779e0886302ca1e64e9e3285b#abb9eb517e5f409779e0886302ca1e64e9e3285b"
+source = "git+https://github.com/gargvasu/FoundryKit.git?rev=ae0a295ff3f4bfc14545e9b1c9ed24e399e9688f#ae0a295ff3f4bfc14545e9b1c9ed24e399e9688f"
 dependencies = [
  "base64 0.23.1",
  "getrandom 0.4.4",
@@ -855,7 +856,7 @@ dependencies = [
 [[package]]
 name = "foundry-server"
 version = "0.1.0"
-source = "git+https://github.com/gargvasu/FoundryKit.git?rev=abb9eb517e5f409779e0886302ca1e64e9e3285b#abb9eb517e5f409779e0886302ca1e64e9e3285b"
+source = "git+https://github.com/gargvasu/FoundryKit.git?rev=ae0a295ff3f4bfc14545e9b1c9ed24e399e9688f#ae0a295ff3f4bfc14545e9b1c9ed24e399e9688f"
 dependencies = [
  "axum",
  "foundry-auth",
@@ -863,6 +864,7 @@ dependencies = [
  "rust-embed",
  "serde",
  "serde_json",
+ "sha2",
  "tokio",
  "tower",
  "tracing",
