@@ -84,60 +84,60 @@ export interface AuditEvent {
 
 export const authApi = {
   status: (signal?: AbortSignal) =>
-    request<AuthStatusResponse>('GET', '/v1/auth/status', undefined, signal),
+    request<AuthStatusResponse>('GET', '/auth/status', undefined, signal),
   appleStatus: (signal?: AbortSignal) =>
-    request<AppleStatus>('GET', '/v1/auth/apple/status', undefined, signal),
-  appleUnlink: () => request<undefined>('POST', '/v1/auth/apple/unlink', {}),
+    request<AppleStatus>('GET', '/auth/apple/status', undefined, signal),
+  appleUnlink: () => request<undefined>('POST', '/auth/apple/unlink', {}),
   passkeys: (signal?: AbortSignal) =>
-    request<PasskeySummary[]>('GET', '/v1/auth/passkeys', undefined, signal),
+    request<PasskeySummary[]>('GET', '/auth/passkeys', undefined, signal),
   renamePasskey: (id: string, label: string) =>
-    request<undefined>('PATCH', `/v1/auth/passkeys/${encodeURIComponent(id)}`, {
+    request<undefined>('PATCH', `/auth/passkeys/${encodeURIComponent(id)}`, {
       label,
     }),
   revokePasskey: (id: string) =>
-    request<undefined>('DELETE', `/v1/auth/passkeys/${encodeURIComponent(id)}`),
+    request<undefined>('DELETE', `/auth/passkeys/${encodeURIComponent(id)}`),
   sessions: (signal?: AbortSignal) =>
-    request<SessionSummary[]>('GET', '/v1/auth/sessions', undefined, signal),
+    request<SessionSummary[]>('GET', '/auth/sessions', undefined, signal),
   revokeSession: (prefix: string) =>
     request<undefined>(
       'DELETE',
-      `/v1/auth/sessions/${encodeURIComponent(prefix)}`,
+      `/auth/sessions/${encodeURIComponent(prefix)}`,
     ),
   apiKeys: (signal?: AbortSignal) =>
-    request<ApiKeySummary[]>('GET', '/v1/auth/api-keys', undefined, signal),
+    request<ApiKeySummary[]>('GET', '/auth/api-keys', undefined, signal),
   createApiKey: (label: string, scopes: string[]) =>
-    request<IssuedApiKey>('POST', '/v1/auth/api-keys', { label, scopes }),
+    request<IssuedApiKey>('POST', '/auth/api-keys', { label, scopes }),
   rotateApiKey: (id: string) =>
     request<IssuedApiKey>(
       'POST',
-      `/v1/auth/api-keys/${encodeURIComponent(id)}/rotate`,
+      `/auth/api-keys/${encodeURIComponent(id)}/rotate`,
       {},
     ),
   revokeApiKey: (id: string) =>
-    request<undefined>('DELETE', `/v1/auth/api-keys/${encodeURIComponent(id)}`),
+    request<undefined>('DELETE', `/auth/api-keys/${encodeURIComponent(id)}`),
   cliList: (signal?: AbortSignal) =>
-    request<CliSummary[]>('GET', '/v1/auth/cli', undefined, signal),
+    request<CliSummary[]>('GET', '/auth/cli', undefined, signal),
   revokeCli: (id: string) =>
-    request<undefined>('DELETE', `/v1/auth/cli/${encodeURIComponent(id)}`),
+    request<undefined>('DELETE', `/auth/cli/${encodeURIComponent(id)}`),
   lookupDevice: (userCode: string) =>
     request<PendingDeviceInfo>(
       'GET',
-      `/v1/auth/device/lookup?user_code=${encodeURIComponent(userCode)}`,
+      `/auth/device/lookup?user_code=${encodeURIComponent(userCode)}`,
     ),
   approveDevice: (userCode: string) =>
-    request<{ cli_id: string }>('POST', '/v1/auth/device/approve', {
+    request<{ cli_id: string }>('POST', '/auth/device/approve', {
       user_code: userCode,
     }),
   denyDevice: (userCode: string) =>
-    request<undefined>('POST', '/v1/auth/device/deny', {
+    request<undefined>('POST', '/auth/device/deny', {
       user_code: userCode,
     }),
   audit: (limit = 30, signal?: AbortSignal) =>
     request<AuditEvent[]>(
       'GET',
-      `/v1/auth/audit?limit=${String(limit)}`,
+      `/auth/audit?limit=${String(limit)}`,
       undefined,
       signal,
     ),
-  logout: () => request<undefined>('POST', '/v1/auth/logout', {}),
+  logout: () => request<undefined>('POST', '/auth/logout', {}),
 }

@@ -84,7 +84,7 @@ export async function registerPasskey(
   if (label !== undefined && label.trim() !== '') body.label = label.trim()
   const start = await request<StartResponse<CreationOptionsJSON>>(
     'POST',
-    '/v1/auth/register/start',
+    '/auth/register/start',
     body,
   )
   let cred: Credential | null
@@ -100,7 +100,7 @@ export async function registerPasskey(
   }
   const res = await request<{ state: AuthState }>(
     'POST',
-    '/v1/auth/register/finish',
+    '/auth/register/finish',
     { token: start.token, credential: serializeRegistration(cred) },
   )
   return res.state
@@ -110,7 +110,7 @@ export async function signInWithPasskey(): Promise<AuthState> {
   ensureSupported()
   const start = await request<StartResponse<RequestOptionsJSON>>(
     'POST',
-    '/v1/auth/login/start',
+    '/auth/login/start',
     {},
   )
   let cred: Credential | null
@@ -126,7 +126,7 @@ export async function signInWithPasskey(): Promise<AuthState> {
   }
   const res = await request<{ state: AuthState }>(
     'POST',
-    '/v1/auth/login/finish',
+    '/auth/login/finish',
     { token: start.token, credential: serializeAuthentication(cred) },
   )
   return res.state
@@ -136,7 +136,7 @@ export async function reauthenticateWithPasskey(): Promise<void> {
   ensureSupported()
   const start = await request<StartResponse<RequestOptionsJSON>>(
     'POST',
-    '/v1/auth/reauth/start',
+    '/auth/reauth/start',
     {},
   )
   let cred: Credential | null
@@ -150,7 +150,7 @@ export async function reauthenticateWithPasskey(): Promise<void> {
   if (!(cred instanceof PublicKeyCredential)) {
     throw new PasskeyError('cancelled', 'No passkey was selected.')
   }
-  await request<undefined>('POST', '/v1/auth/reauth/finish', {
+  await request<undefined>('POST', '/auth/reauth/finish', {
     token: start.token,
     credential: serializeAuthentication(cred),
   })
