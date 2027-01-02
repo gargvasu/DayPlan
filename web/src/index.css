@@ -227,3 +227,107 @@
     }
   }
 }
+
+/* Scoped Markdown typography for task notes (DayPlan-local, iOS 15.8 safe). */
+.md-content > *:first-child {
+  margin-top: 0;
+}
+.md-content > *:last-child {
+  margin-bottom: 0;
+}
+.md-content h1,
+.md-content h2,
+.md-content h3,
+.md-content h4 {
+  font-weight: 600;
+  line-height: 1.3;
+  margin-top: 1.15em;
+  margin-bottom: 0.4em;
+  word-wrap: break-word;
+}
+.md-content h1 {
+  font-size: 1.25rem;
+}
+.md-content h2 {
+  font-size: 1.125rem;
+}
+.md-content h3 {
+  font-size: 1rem;
+}
+.md-content h4 {
+  font-size: 0.9375rem;
+  color: var(--muted-foreground);
+}
+.md-content p {
+  margin-top: 0;
+  margin-bottom: 0.75em;
+}
+.md-content ul,
+.md-content ol {
+  margin-top: 0;
+  margin-bottom: 0.75em;
+  padding-left: 1.35rem;
+}
+.md-content ul {
+  list-style-type: disc;
+}
+.md-content ol {
+  list-style-type: decimal;
+}
+.md-content ul ul,
+.md-content ol ul {
+  list-style-type: circle;
+  margin-bottom: 0.25em;
+}
+.md-content li {
+  margin-bottom: 0.25em;
+}
+.md-content li.task-list-item {
+  list-style-type: none;
+  margin-left: -1.15rem;
+}
+.md-content blockquote {
+  margin: 0.75em 0;
+  padding: 0.25rem 0 0.25rem 0.85rem;
+  border-left: 3px solid var(--border);
+  color: var(--muted-foreground);
+}
+.md-content code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.875em;
+  padding: 0.12em 0.35em;
+  border-radius: 0.3rem;
+  background-color: var(--muted);
+  word-break: break-word;
+}
+.md-content pre code {
+  padding: 0;
+  background-color: transparent;
+  font-size: inherit;
+  word-break: normal;
+  white-space: pre;
+}
+.md-content hr {
+  margin: 1rem 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+.md-content th,
+.md-content td {
+  padding: 0.45rem 0.65rem;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+.md-content th {
+  font-weight: 600;
+  background-color: var(--muted);
+}
+.md-content tr:last-child td {
+  border-bottom: 0;
+}
+
+/* iOS 15.8 Safari fallback before dynamic viewport units (dvh). */
+.sheet-tall {
+  max-height: 92vh;
+  max-height: 94dvh;
+}
