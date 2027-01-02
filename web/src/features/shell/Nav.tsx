@@ -19,7 +19,7 @@ export function TabBar({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) {
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
+      className="safe-px fixed inset-x-0 bottom-0 z-40 border-t bg-background/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
     >
       <ul className="mx-auto flex h-14 max-w-xl">
         {TABS.map(({ id, label, icon: Icon }) => (
@@ -49,7 +49,7 @@ export function Sidebar({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) {
   return (
     <nav
       aria-label="Main"
-      className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-1 border-r bg-sidebar p-4 lg:flex"
+      className="h-screen-safe sticky top-0 hidden w-60 shrink-0 flex-col gap-1 border-r bg-sidebar p-4 lg:flex"
     >
       <div className="mb-4 flex items-center gap-2 px-2 pt-2 text-lg font-bold">
         <span className="grid size-8 place-items-center rounded-lg bg-tint text-white">

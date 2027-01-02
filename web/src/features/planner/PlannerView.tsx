@@ -63,7 +63,7 @@ export function PlannerView({
   }
 
   return (
-    <div className="flex min-h-[calc(100dvh-3.5rem)] flex-col gap-4 lg:min-h-dvh">
+    <div className="planner-min-h flex flex-col gap-4">
       <header className="pt-[max(1.25rem,env(safe-area-inset-top))]">
         <p className="text-sm font-medium text-muted-foreground">
           {formatDate(today)}

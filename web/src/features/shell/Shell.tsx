@@ -48,7 +48,7 @@ export function Shell() {
 
   if (!settings) {
     return (
-      <div className="mx-auto flex min-h-dvh w-full max-w-[720px] flex-col gap-4 px-4 pt-6">
+      <div className="min-h-screen-safe mx-auto flex w-full max-w-[720px] flex-col gap-4 px-4 pt-6 xl:max-w-[780px]">
         {error ? (
           <ErrorState
             error={error}
@@ -105,8 +105,8 @@ function ShellReady({
         />
         <div className="lg:flex">
           <Sidebar tab={tab} onTab={setTab} />
-          <main className="min-w-0 flex-1 px-4 pb-[calc(3.5rem+env(safe-area-inset-bottom))] lg:pb-0">
-            <div className="mx-auto w-full max-w-[720px]">
+          <main className="safe-px min-w-0 flex-1 pb-[calc(3.5rem+env(safe-area-inset-bottom))] lg:pb-0">
+            <div className="mx-auto w-full max-w-[720px] xl:max-w-[780px]">
               <PwaBanner />
               <StorageStatusBanner />
               <div hidden={tab !== 'planner'}>

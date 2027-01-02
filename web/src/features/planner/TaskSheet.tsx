@@ -315,7 +315,7 @@ function TaskDetails({
       </div>
 
       {/* Primary actions row */}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2 sm:flex-nowrap">
         <Button
           variant={task.completed ? 'secondary' : 'tint'}
           size="touch"
