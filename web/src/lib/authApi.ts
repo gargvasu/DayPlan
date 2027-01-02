@@ -249,8 +249,7 @@ export const authApi = {
     ),
   denyPkce: (code: string) =>
     request<undefined>('POST', '/auth/pkce/deny', { code }),
-  revokeAllCli: () =>
-    request<{ revoked_count: number }>('DELETE', '/auth/cli'),
+  revokeAllCli: () => request<{ revoked_count: number }>('DELETE', '/auth/cli'),
   clearCliMetadata: (id: string) =>
     request<undefined>(
       'DELETE',
